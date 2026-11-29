@@ -68,8 +68,8 @@
     "@edge-runtime/vm": "5.0.0",
     "@eslint/eslintrc": "3.3.7",
     "@eslint/js": "10.0.1",
-    "@types/node": "24.19.2",
-    "@types/react": "19.3.1",
+    "@types/node": "24.19.4",
+    "@types/react": "19.3.3",
     "chokidar-cli": "3.0.0",
     "convex": "1.51.0",
     "convex-test": "0.0.75",
@@ -81,10 +81,10 @@
     "prettier": "3.10.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "tsc-alias": "1.9.10",
+    "tsc-alias": "1.9.11",
     "typescript": "5.9.3",
     "typescript-eslint": "8.74.0",
-    "vitest": "5.1.1"
+    "vitest": "5.1.2"
   },
   "types": "./dist/client/index.d.ts",
   "module": "./dist/client/index.js",
