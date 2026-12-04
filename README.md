@@ -139,13 +139,15 @@ npx convex env set RESEND_WEBHOOK_SECRET whsec_...
 ```
 
 Then pass it to the component in `convex/convex.config.ts`, next to the API key.
-The component uses it to verify each webhook request:
+The component uses it to verify each webhook request. Declaring it optional lets
+deployments that don't receive webhooks, such as dev deployments, deploy without
+it; a webhook request to a deployment without it fails with a clear error:
 
 ```ts
 const app = defineApp({
   env: {
     RESEND_API_KEY: v.string(),
-    RESEND_WEBHOOK_SECRET: v.string(),
+    RESEND_WEBHOOK_SECRET: v.optional(v.string()),
   },
 });
 app.use(resend, {
