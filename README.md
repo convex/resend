@@ -30,20 +30,38 @@ npm install @convex-dev/resend
 
 ## Get Started
 
-Create a [Resend](https://resend.com) account and grab an API key. Set it to
-`RESEND_API_KEY` in your deployment environment.
+Create a [Resend](https://resend.com) account and grab an API key. Set it as
+`RESEND_API_KEY` in your deployment environment:
 
-Next, add the component to your Convex app via `convex/convex.config.ts`:
+```sh
+npx convex env set RESEND_API_KEY re_...
+```
+
+Next, add the component to your Convex app via `convex/convex.config.ts`, and
+pass the API key to it as a component environment variable:
 
 ```ts
 import { defineApp } from "convex/server";
+import { v } from "convex/values";
 import resend from "@convex-dev/resend/convex.config.js";
 
-const app = defineApp();
-app.use(resend);
+const app = defineApp({
+  env: {
+    RESEND_API_KEY: v.string(),
+  },
+});
+app.use(resend, {
+  env: {
+    RESEND_API_KEY: app.env.RESEND_API_KEY,
+  },
+});
 
 export default app;
 ```
+
+See
+[passing environment variables to components](https://docs.convex.dev/production/environment-variables#component-env-vars)
+for how component env vars work.
 
 Then you can use it, as we see in `convex/sendEmails.ts`:
 
@@ -113,8 +131,30 @@ project running at `https://happy-leopard-123.convex.site/resend-webhook`.
 So navigate to the Resend dashboard and create a new webhook at that URL. Make
 sure to enable all the `email.*` events; the other event types will be ignored.
 
-Finally, copy the webhook secret out of the Resend dashboard and set it to the
-`RESEND_WEBHOOK_SECRET` environment variable in your Convex deployment.
+Finally, copy the webhook secret out of the Resend dashboard and set it as the
+`RESEND_WEBHOOK_SECRET` environment variable in your Convex deployment:
+
+```sh
+npx convex env set RESEND_WEBHOOK_SECRET whsec_...
+```
+
+Then pass it to the component in `convex/convex.config.ts`, next to the API key.
+The component uses it to verify each webhook request:
+
+```ts
+const app = defineApp({
+  env: {
+    RESEND_API_KEY: v.string(),
+    RESEND_WEBHOOK_SECRET: v.string(),
+  },
+});
+app.use(resend, {
+  env: {
+    RESEND_API_KEY: app.env.RESEND_API_KEY,
+    RESEND_WEBHOOK_SECRET: app.env.RESEND_WEBHOOK_SECRET,
+  },
+});
+```
 
 You should now be seeing email status updates as Resend makes progress on your
 batches!
@@ -156,9 +196,6 @@ customize it's behavior.
 
 Check out the [docstrings](./src/client/index.ts), but notable options include:
 
-- `apiKey`: Provide the Resend API key instead of having it read from the
-  environment variable.
-- `webhookSecret`: Same thing, but for the webhook secret.
 - `testMode`: Only allow delivery to test addresses. To keep you safe as you
   develop your project, `testMode` is default **true**. You need to explicitly
   set this to `false` for the component to allow you to enqueue emails to

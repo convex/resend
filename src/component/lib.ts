@@ -6,6 +6,7 @@ import {
   query,
   internalQuery,
   type ActionCtx,
+  env,
 } from "./_generated/server.js";
 import { Workpool } from "@convex-dev/workpool";
 import { RateLimiter } from "@convex-dev/rate-limiter";
@@ -23,6 +24,7 @@ import {
 import type { FunctionHandle } from "convex/server";
 import type { EmailEvent } from "./shared.js";
 import { isDeepEqual } from "remeda";
+import { Webhook } from "svix";
 import schema from "./schema.js";
 import { omit } from "convex-helpers";
 import { parse } from "convex-helpers/validators";
@@ -159,6 +161,9 @@ export const sendEmail = mutation({
         return existing._id;
       }
     }
+
+    // Fail fast if there's no API key to send with.
+    resolveApiKey(args.options.apiKey, { warn: false });
 
     // We only allow test emails in test mode.
     if (args.options.testMode) {
@@ -402,6 +407,28 @@ export const get = query({
   },
 });
 
+// Prefer the component's RESEND_API_KEY env var. Fall back to the deprecated
+// key forwarded by the client.
+function resolveApiKey(
+  forwarded: string | undefined,
+  { warn }: { warn: boolean } = { warn: true },
+): string {
+  if (env.RESEND_API_KEY) {
+    return env.RESEND_API_KEY;
+  }
+  if (forwarded) {
+    if (warn) {
+      console.warn(
+        `[resend] Using the API key passed by the Resend client, which is deprecated. Set RESEND_API_KEY as component env instead: app.use(resend, { env: { RESEND_API_KEY: app.env.RESEND_API_KEY } }) in convex/convex.config.ts`,
+      );
+    }
+    return forwarded;
+  }
+  throw new Error(
+    `RESEND_API_KEY is not set. Pass it as component env: app.use(resend, { env: { RESEND_API_KEY: app.env.RESEND_API_KEY } }) in convex/convex.config.ts`,
+  );
+}
+
 // Ensure there is a worker running to grab batches of emails.
 async function scheduleBatchRun(ctx: MutationCtx, options: RuntimeConfig) {
   // Update the last options if they've changed.
@@ -554,7 +581,9 @@ const vBatchReturns = v.union(
 // Okay, finally! Let's call the Resend API with the batch of emails.
 export const callResendAPIWithBatch = internalAction({
   args: {
-    apiKey: v.string(),
+    // Deprecated: fallback for when the component's RESEND_API_KEY env var is
+    // not set.
+    apiKey: v.optional(v.string()),
     emails: v.array(v.id("emails")),
   },
   returns: vBatchReturns,
@@ -569,12 +598,13 @@ export const callResendAPIWithBatch = internalAction({
     }
 
     const [emailIds, body] = batchPayload;
+    const apiKey = resolveApiKey(args.apiKey);
 
     // Make API call
     const response = await fetch("https://api.resend.com/emails/batch", {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${args.apiKey}`,
+        Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
         "Idempotency-Key": args.emails[0].toString(),
       },
@@ -933,56 +963,106 @@ export const handleEmailEvent = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    // Event can be anything, so we need to parse it.
-    // this will also strip out anything that shouldnt be there.
-    const result = attemptToParse(vEmailEvent, args.event);
-    if (result.kind === "error") {
-      console.warn(
-        `Invalid email event received. You might want to to exclude this event from your Resend webhook settings in the Resend dashboard. ${result.error}.`,
-      );
-      return;
-    }
-
-    const event = result.data;
-
-    const email = await ctx.db
-      .query("emails")
-      .withIndex("by_resendId", (q) => q.eq("resendId", event.data.email_id))
-      .unique();
-
-    if (!email) {
-      console.info(
-        `Email not found for resendId: ${event.data.email_id}, ignoring...`,
-      );
-      return;
-    }
-
-    // Record delivery-related events for auditing/analytics (now including opened/clicked)
-    if (ACCEPTED_EVENT_TYPES.includes(event.type)) {
-      await ctx.db.insert("deliveryEvents", {
-        emailId: email._id,
-        resendId: event.data.email_id,
-        eventType: event.type,
-        createdAt: event.created_at,
-        message:
-          event.type === "email.bounced"
-            ? event.data.bounce?.message
-            : event.type === "email.failed"
-              ? event.data.failed?.reason
-              : undefined,
-      });
-    }
-
-    // Apply the event directly to update email state if needed
-    const updated = computeEmailUpdateFromEvent(email, event);
-    if (updated) {
-      await ctx.db.replace("emails", email._id, updated);
-    }
-
-    // Keep callback behavior (invoked with current email state and raw event)
-    await enqueueCallbackIfExists(ctx, email, event);
+    await handleEmailEventImpl(ctx, args);
+    return null;
   },
 });
+
+// Prefer the component's RESEND_WEBHOOK_SECRET env var. Fall back to the
+// deprecated secret forwarded by the client.
+function resolveWebhookSecret(forwarded: string | undefined): string {
+  if (env.RESEND_WEBHOOK_SECRET) {
+    return env.RESEND_WEBHOOK_SECRET;
+  }
+  if (forwarded) {
+    console.warn(
+      `[resend] Using the webhook secret passed by the Resend client, which is deprecated. Set RESEND_WEBHOOK_SECRET as component env instead: app.use(resend, { env: { RESEND_WEBHOOK_SECRET: app.env.RESEND_WEBHOOK_SECRET } }) in convex/convex.config.ts`,
+    );
+    return forwarded;
+  }
+  throw new Error(
+    `RESEND_WEBHOOK_SECRET is not set. Pass it as component env: app.use(resend, { env: { RESEND_WEBHOOK_SECRET: app.env.RESEND_WEBHOOK_SECRET } }) in convex/convex.config.ts`,
+  );
+}
+
+// Verify a raw Resend webhook request with the webhook secret, then handle
+// the event it carries.
+export const handleEmailEventWebhook = mutation({
+  args: {
+    body: v.string(),
+    svixId: v.string(),
+    svixTimestamp: v.string(),
+    svixSignature: v.string(),
+    // Deprecated: fallback for when the component's RESEND_WEBHOOK_SECRET env
+    // var is not set.
+    webhookSecret: v.optional(v.string()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const webhook = new Webhook(resolveWebhookSecret(args.webhookSecret));
+    const event = webhook.verify(args.body, {
+      "svix-id": args.svixId,
+      "svix-timestamp": args.svixTimestamp,
+      "svix-signature": args.svixSignature,
+    });
+    await handleEmailEventImpl(ctx, { event });
+    return null;
+  },
+});
+
+async function handleEmailEventImpl(
+  ctx: MutationCtx,
+  args: { event: unknown },
+): Promise<void> {
+  // Event can be anything, so we need to parse it.
+  // this will also strip out anything that shouldnt be there.
+  const result = attemptToParse(vEmailEvent, args.event);
+  if (result.kind === "error") {
+    console.warn(
+      `Invalid email event received. You might want to to exclude this event from your Resend webhook settings in the Resend dashboard. ${result.error}.`,
+    );
+    return;
+  }
+
+  const event = result.data;
+
+  const email = await ctx.db
+    .query("emails")
+    .withIndex("by_resendId", (q) => q.eq("resendId", event.data.email_id))
+    .unique();
+
+  if (!email) {
+    console.info(
+      `Email not found for resendId: ${event.data.email_id}, ignoring...`,
+    );
+    return;
+  }
+
+  // Record delivery-related events for auditing/analytics (now including opened/clicked)
+  if (ACCEPTED_EVENT_TYPES.includes(event.type)) {
+    await ctx.db.insert("deliveryEvents", {
+      emailId: email._id,
+      resendId: event.data.email_id,
+      eventType: event.type,
+      createdAt: event.created_at,
+      message:
+        event.type === "email.bounced"
+          ? event.data.bounce?.message
+          : event.type === "email.failed"
+            ? event.data.failed?.reason
+            : undefined,
+    });
+  }
+
+  // Apply the event directly to update email state if needed
+  const updated = computeEmailUpdateFromEvent(email, event);
+  if (updated) {
+    await ctx.db.replace("emails", email._id, updated);
+  }
+
+  // Keep callback behavior (invoked with current email state and raw event)
+  await enqueueCallbackIfExists(ctx, email, event);
+}
 
 async function enqueueCallbackIfExists(
   ctx: MutationCtx,

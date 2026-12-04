@@ -7,7 +7,6 @@ import {
   type GenericMutationCtx,
 } from "convex/server";
 import { v, type VString } from "convex/values";
-import { Webhook } from "svix";
 import {
   Template,
   vEmailEvent,
@@ -37,12 +36,13 @@ export const vOnEmailEventArgs = v.object({
 });
 
 type Config = RuntimeConfig & {
+  /** @deprecated See {@link ResendOptions.webhookSecret}. */
   webhookSecret: string;
 };
 
 function getDefaultConfig(): Config {
   return {
-    apiKey: process.env.RESEND_API_KEY ?? "",
+    apiKey: process.env.RESEND_API_KEY || undefined,
     webhookSecret: process.env.RESEND_WEBHOOK_SECRET ?? "",
     initialBackoffMs: 30000,
     retryAttempts: 5,
@@ -54,12 +54,22 @@ export type ResendOptions = {
   /**
    * The API key to use for the Resend API.
    * If not provided, the API key will be read from the environment variable RESEND_API_KEY.
+   *
+   * @deprecated Pass `RESEND_API_KEY` to the component as an env var instead:
+   * `app.use(resend, { env: { RESEND_API_KEY: app.env.RESEND_API_KEY } })` in
+   * `convex/convex.config.ts`. When that is set, the component ignores this
+   * option. Until then, this key is still used, with a warning.
    */
   apiKey?: string;
 
   /**
    * The secret to use for the Resend webhook.
    * If not provided, the webhook secret will be read from the environment variable RESEND_WEBHOOK_SECRET.
+   *
+   * @deprecated Pass `RESEND_WEBHOOK_SECRET` to the component as an env var
+   * instead: `app.use(resend, { env: { RESEND_WEBHOOK_SECRET: app.env.RESEND_WEBHOOK_SECRET } })`
+   * in `convex/convex.config.ts`. When that is set, the component ignores this
+   * option. Until then, this secret is still used, with a warning.
    */
   webhookSecret?: string;
 
@@ -109,7 +119,7 @@ async function configToRuntimeConfig(
   > | null,
 ): Promise<RuntimeConfig> {
   return {
-    apiKey: config.apiKey,
+    ...(config.apiKey ? { apiKey: config.apiKey } : {}),
     initialBackoffMs: config.initialBackoffMs,
     retryAttempts: config.retryAttempts,
     testMode: config.testMode,
@@ -320,8 +330,6 @@ export class Resend {
           }
         : fromOrOptions;
 
-    if (this.config.apiKey === "") throw new Error("API key is not set");
-
     // Prepare the mutation args based on whether it's a template or traditional email
 
     // Traditional email
@@ -472,23 +480,14 @@ export class Resend {
     ctx: MutationCtx | ActionCtx,
     req: Request,
   ): Promise<Response> {
-    if (this.config.webhookSecret === "") {
-      throw new Error("Webhook secret is not set");
-    }
-    const webhook = new Webhook(this.config.webhookSecret);
-    const raw = await req.text();
-    const svix_id = req.headers.get("svix-id") ?? "";
-    const svix_timestamp = req.headers.get("svix-timestamp") ?? "";
-    const svix_signature = req.headers.get("svix-signature") ?? "";
-    const payload = webhook.verify(raw, {
-      "svix-id": svix_id,
-      "svix-timestamp": svix_timestamp,
-      "svix-signature": svix_signature,
-    });
-    const event: EmailEvent = payload as EmailEvent;
-
-    await ctx.runMutation(this.component.lib.handleEmailEvent, {
-      event,
+    await ctx.runMutation(this.component.lib.handleEmailEventWebhook, {
+      body: await req.text(),
+      svixId: req.headers.get("svix-id") ?? "",
+      svixTimestamp: req.headers.get("svix-timestamp") ?? "",
+      svixSignature: req.headers.get("svix-signature") ?? "",
+      ...(this.config.webhookSecret
+        ? { webhookSecret: this.config.webhookSecret }
+        : {}),
     });
 
     return new Response(null, {

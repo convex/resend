@@ -36,7 +36,11 @@ export type Template = Infer<typeof vTemplate>;
 export const vOptions = v.object({
   initialBackoffMs: v.number(),
   retryAttempts: v.number(),
-  apiKey: v.string(),
+  /**
+   * @deprecated Set the component's `RESEND_API_KEY` env var instead. Used only
+   * as a fallback when that env var is not set.
+   */
+  apiKey: v.optional(v.string()),
   testMode: v.boolean(),
   onEmailEvent: v.optional(onEmailEvent),
 });
