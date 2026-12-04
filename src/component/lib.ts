@@ -407,9 +407,6 @@ export const get = query({
   },
 });
 
-const MISSING_API_KEY_HINT =
-  "app.use(resend, { env: { RESEND_API_KEY: app.env.RESEND_API_KEY } }) in convex/convex.config.ts";
-
 // Prefer the component's RESEND_API_KEY env var. Fall back to the deprecated
 // key forwarded by the client.
 function resolveApiKey(
@@ -422,13 +419,13 @@ function resolveApiKey(
   if (forwarded) {
     if (warn) {
       console.warn(
-        `[resend] Using the API key passed by the Resend client, which is deprecated. Set RESEND_API_KEY as component env instead: ${MISSING_API_KEY_HINT}`,
+        `[resend] Using the API key passed by the Resend client, which is deprecated. Set RESEND_API_KEY as component env instead: app.use(resend, { env: { RESEND_API_KEY: app.env.RESEND_API_KEY } }) in convex/convex.config.ts`,
       );
     }
     return forwarded;
   }
   throw new Error(
-    `RESEND_API_KEY is not set. Pass it as component env: ${MISSING_API_KEY_HINT}`,
+    `RESEND_API_KEY is not set. Pass it as component env: app.use(resend, { env: { RESEND_API_KEY: app.env.RESEND_API_KEY } }) in convex/convex.config.ts`,
   );
 }
 
@@ -971,9 +968,6 @@ export const handleEmailEvent = mutation({
   },
 });
 
-const WEBHOOK_SECRET_HINT =
-  "app.use(resend, { env: { RESEND_WEBHOOK_SECRET: app.env.RESEND_WEBHOOK_SECRET } }) in convex/convex.config.ts";
-
 // Prefer the component's RESEND_WEBHOOK_SECRET env var. Fall back to the
 // deprecated secret forwarded by the client.
 function resolveWebhookSecret(forwarded: string | undefined): string {
@@ -982,12 +976,12 @@ function resolveWebhookSecret(forwarded: string | undefined): string {
   }
   if (forwarded) {
     console.warn(
-      `[resend] Using the webhook secret passed by the Resend client, which is deprecated. Set RESEND_WEBHOOK_SECRET as component env instead: ${WEBHOOK_SECRET_HINT}`,
+      `[resend] Using the webhook secret passed by the Resend client, which is deprecated. Set RESEND_WEBHOOK_SECRET as component env instead: app.use(resend, { env: { RESEND_WEBHOOK_SECRET: app.env.RESEND_WEBHOOK_SECRET } }) in convex/convex.config.ts`,
     );
     return forwarded;
   }
   throw new Error(
-    `RESEND_WEBHOOK_SECRET is not set. Pass it as component env: ${WEBHOOK_SECRET_HINT}`,
+    `RESEND_WEBHOOK_SECRET is not set. Pass it as component env: app.use(resend, { env: { RESEND_WEBHOOK_SECRET: app.env.RESEND_WEBHOOK_SECRET } }) in convex/convex.config.ts`,
   );
 }
 

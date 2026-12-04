@@ -196,14 +196,6 @@ customize it's behavior.
 
 Check out the [docstrings](./src/client/index.ts), but notable options include:
 
-- `apiKey` (deprecated): Provide the Resend API key from the client. Pass
-  `RESEND_API_KEY` to the component as an env var instead, as shown in
-  [Get Started](#get-started). See
-  [Migrating to the component env var](#migrating-to-the-component-env-var).
-- `webhookSecret` (deprecated): Provide the webhook secret from the client. Pass
-  `RESEND_WEBHOOK_SECRET` to the component as an env var instead, as shown in
-  [the webhook setup](#setting-up-a-resend-webhook). See
-  [Migrating to the component env var](#migrating-to-the-component-env-var).
 - `testMode`: Only allow delivery to test addresses. To keep you safe as you
   develop your project, `testMode` is default **true**. You need to explicitly
   set this to `false` for the component to allow you to enqueue emails to
@@ -211,22 +203,6 @@ Check out the [docstrings](./src/client/index.ts), but notable options include:
 - `onEmailEvent`: Your email event callback, as outlined above! Check out the
   [docstrings](./src/client/index.ts) for details on the events that are
   emitted.
-
-### Migrating to the component env var
-
-Earlier versions read `RESEND_API_KEY` and `RESEND_WEBHOOK_SECRET` in your app's
-code (or took the `apiKey` and `webhookSecret` options). The component now reads
-its own `RESEND_API_KEY` and `RESEND_WEBHOOK_SECRET` env vars, and verifies
-webhook requests itself. To migrate, bind them in `convex/convex.config.ts` as
-shown in [Get Started](#get-started) and
-[the webhook setup](#setting-up-a-resend-webhook). You can keep the same
-deployment env vars.
-
-Existing setups keep working: if a component env var is not set, the component
-falls back to the value passed by the client and logs a deprecation warning.
-Once the component env var is set, it takes precedence and the `apiKey` or
-`webhookSecret` option is ignored. Client-side forwarding of both will be
-removed in a future major version.
 
 ### Optional email sending parameters
 

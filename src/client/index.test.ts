@@ -148,9 +148,11 @@ describe("RESEND_API_KEY component env", () => {
   }
 
   test("uses the component env when the client has no key", async () => {
-    vi.stubEnv("RESEND_API_KEY", "env-key");
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    await sendOne(new Resend(app.components.resend));
+    // Construct the client before setting the env, so it has no key to forward.
+    const resend = new Resend(app.components.resend);
+    vi.stubEnv("RESEND_API_KEY", "env-key");
+    await sendOne(resend);
     expect(sentAuthorization()).toBe("Bearer env-key");
     expect(warn).not.toHaveBeenCalled();
   });
@@ -254,9 +256,11 @@ describe("RESEND_WEBHOOK_SECRET component env", () => {
   }
 
   test("verifies with the component env when the client has no secret", async () => {
-    vi.stubEnv("RESEND_WEBHOOK_SECRET", envSecret);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    // Construct the client before setting the env, so it has no secret to
+    // forward.
     const resend = new Resend(app.components.resend);
+    vi.stubEnv("RESEND_WEBHOOK_SECRET", envSecret);
     const { t, emailId } = await sentEmail(resend);
     const status = await t.run((ctx) =>
       resend
