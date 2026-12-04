@@ -1,5 +1,5 @@
 ---
-"@convex-dev/resend": minor
+"@convex-dev/resend": patch
 ---
 
 Add optional `RESEND_API_KEY` and `RESEND_WEBHOOK_SECRET` component env vars.
