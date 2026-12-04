@@ -158,9 +158,27 @@ describe("RESEND_API_KEY component env", () => {
   });
 
   test("prefers the component env over the deprecated apiKey option", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.stubEnv("RESEND_API_KEY", "env-key");
     await sendOne(new Resend(app.components.resend, { apiKey: "option-key" }));
     expect(sentAuthorization()).toBe("Bearer env-key");
+    // The forwarded key is ignored without a warning once the env is set.
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  test("upgrade without binding the env: forwards the key from the app's process.env", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    // The app sets RESEND_API_KEY on the deployment and passes no option, so
+    // the client reads it at construction...
+    vi.stubEnv("RESEND_API_KEY", "app-env-key");
+    const resend = new Resend(app.components.resend);
+    // ...but convex.config.ts doesn't bind it, so the component's env is empty.
+    vi.stubEnv("RESEND_API_KEY", "");
+    await sendOne(resend);
+    expect(sentAuthorization()).toBe("Bearer app-env-key");
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("Set RESEND_API_KEY as component env"),
+    );
   });
 
   test("falls back to the deprecated apiKey option with a warning", async () => {
@@ -275,6 +293,7 @@ describe("RESEND_WEBHOOK_SECRET component env", () => {
   });
 
   test("prefers the component env over the deprecated webhookSecret option", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.stubEnv("RESEND_WEBHOOK_SECRET", envSecret);
     const resend = new Resend(app.components.resend, {
       webhookSecret: optionSecret,
@@ -291,6 +310,30 @@ describe("RESEND_WEBHOOK_SECRET component env", () => {
         .then((r) => r.status),
     );
     expect(status).toBe(201);
+    // The forwarded secret is ignored without a warning once the env is set.
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  test("upgrade without binding the env: verifies with the secret from the app's process.env", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    // The client reads RESEND_WEBHOOK_SECRET from the deployment at
+    // construction, but the component's env is not bound.
+    vi.stubEnv("RESEND_WEBHOOK_SECRET", optionSecret);
+    const resend = new Resend(app.components.resend);
+    vi.stubEnv("RESEND_WEBHOOK_SECRET", "");
+    const { t, emailId } = await sentEmail(resend);
+    const status = await t.run((ctx) =>
+      resend
+        .handleResendEventWebhook(ctx, signedRequest(optionSecret))
+        .then((r) => r.status),
+    );
+    expect(status).toBe(201);
+    expect(await t.run((ctx) => resend.status(ctx, emailId))).toMatchObject({
+      status: "delivered",
+    });
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("Set RESEND_WEBHOOK_SECRET as component env"),
+    );
   });
 
   test("falls back to the deprecated webhookSecret option with a warning", async () => {
