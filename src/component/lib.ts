@@ -600,8 +600,11 @@ export const callResendAPIWithBatch = internalAction({
     const [emailIds, body] = batchPayload;
     const apiKey = resolveApiKey(args.apiKey);
 
-    // Make API call
-    const response = await fetch("https://api.resend.com/emails/batch", {
+    // Make API call. RESEND_BASE_URL points batches at a Resend-compatible
+    // API, e.g. a local emulator in end-to-end tests.
+    const baseUrl =
+      env.RESEND_BASE_URL?.replace(/\/+$/, "") || "https://api.resend.com";
+    const response = await fetch(`${baseUrl}/emails/batch`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,

@@ -7,6 +7,7 @@ const component = defineComponent("resend", {
   env: {
     RESEND_API_KEY: v.optional(v.string()),
     RESEND_WEBHOOK_SECRET: v.optional(v.string()),
+    RESEND_BASE_URL: v.optional(v.string()),
   },
 });
 component.use(rateLimiter);
