@@ -4,8 +4,8 @@
 
 Add an optional `RESEND_BASE_URL` component env var to send batches to a
 Resend-compatible API, such as a local emulator, instead of
-`https://api.resend.com`. Declare it in your app and pass it to the component
-in `convex/convex.config.ts`:
+`https://api.resend.com`. Declare it in your app and pass it to the component in
+`convex/convex.config.ts`:
 
 ```ts
 const app = defineApp({
