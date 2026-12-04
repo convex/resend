@@ -14,7 +14,7 @@ same deployment env vars:
 const app = defineApp({
   env: {
     RESEND_API_KEY: v.string(),
-    RESEND_WEBHOOK_SECRET: v.string(),
+    RESEND_WEBHOOK_SECRET: v.optional(v.string()),
   },
 });
 app.use(resend, {
