@@ -204,6 +204,33 @@ Check out the [docstrings](./src/client/index.ts), but notable options include:
   [docstrings](./src/client/index.ts) for details on the events that are
   emitted.
 
+### Using a Resend-compatible API, e.g. a local emulator
+
+By default, the component sends batches to `https://api.resend.com`. To send
+them to a Resend-compatible API instead, such as a local Resend emulator in
+end-to-end tests, set `RESEND_BASE_URL` on that deployment and pass it to the
+component:
+
+```ts
+const app = defineApp({
+  env: {
+    RESEND_API_KEY: v.string(),
+    RESEND_BASE_URL: v.optional(v.string()),
+  },
+});
+app.use(resend, {
+  env: {
+    RESEND_API_KEY: app.env.RESEND_API_KEY,
+    RESEND_BASE_URL: app.env.RESEND_BASE_URL,
+  },
+});
+```
+
+The component only sees `RESEND_BASE_URL` if you pass it in `app.use`, so a
+deployment that doesn't set it keeps sending to `https://api.resend.com`. The
+`resend` SDK also reads `RESEND_BASE_URL`, so the same deployment env var
+redirects emails you send yourself with the SDK, e.g. with `sendEmailManually`.
+
 ### Optional email sending parameters
 
 In addition to basic from/to/subject and html/plain text bodies, the `sendEmail`

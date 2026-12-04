@@ -28,6 +28,7 @@ const { createTest, internal } = app.defineModules({
 describe("Resend test registration", () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.stubEnv("RESEND_BASE_URL", "");
     vi.stubEnv("RESEND_API_KEY", "");
   });
 
@@ -111,6 +112,7 @@ describe("RESEND_API_KEY component env", () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.stubEnv("RESEND_BASE_URL", "");
     vi.stubEnv("RESEND_API_KEY", "");
     fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(JSON.stringify({ data: [{ id: "test-resend-id" }] }), {
@@ -190,6 +192,28 @@ describe("RESEND_API_KEY component env", () => {
     );
   });
 
+  test.each(["http://127.0.0.1:4100", "http://127.0.0.1:4100/"])(
+    "sends batches to the RESEND_BASE_URL component env %s",
+    async (baseUrl) => {
+      vi.stubEnv("RESEND_API_KEY", "env-key");
+      vi.stubEnv("RESEND_BASE_URL", baseUrl);
+      await sendOne(new Resend(app.components.resend));
+      expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+        "http://127.0.0.1:4100/emails/batch",
+        expect.objectContaining({ method: "POST" }),
+      );
+    },
+  );
+
+  test("sends batches to api.resend.com when RESEND_BASE_URL is not set", async () => {
+    vi.stubEnv("RESEND_API_KEY", "env-key");
+    await sendOne(new Resend(app.components.resend));
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+      "https://api.resend.com/emails/batch",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
   test("rejects sendEmail when no key is set anywhere", async () => {
     const t = createTest();
     const resend = new Resend(app.components.resend);
@@ -213,6 +237,7 @@ describe("RESEND_WEBHOOK_SECRET component env", () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.stubEnv("RESEND_BASE_URL", "");
     vi.stubEnv("RESEND_API_KEY", "env-key");
     vi.stubEnv("RESEND_WEBHOOK_SECRET", "");
     vi.stubGlobal(
