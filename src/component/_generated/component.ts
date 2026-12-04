@@ -144,7 +144,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           html?: string;
           idempotencyKey?: string;
           options: {
-            apiKey: string;
+            apiKey?: string;
             initialBackoffMs: number;
             onEmailEvent?: { fnHandle: string };
             retryAttempts: number;

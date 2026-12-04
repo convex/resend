@@ -6,6 +6,7 @@ import {
   query,
   internalQuery,
   type ActionCtx,
+  env,
 } from "./_generated/server.js";
 import { Workpool } from "@convex-dev/workpool";
 import { RateLimiter } from "@convex-dev/rate-limiter";
@@ -159,6 +160,9 @@ export const sendEmail = mutation({
         return existing._id;
       }
     }
+
+    // Fail fast if there's no API key to send with.
+    resolveApiKey(args.options.apiKey, { warn: false });
 
     // We only allow test emails in test mode.
     if (args.options.testMode) {
@@ -402,6 +406,31 @@ export const get = query({
   },
 });
 
+const MISSING_API_KEY_HINT =
+  "app.use(resend, { env: { RESEND_API_KEY: app.env.RESEND_API_KEY } }) in convex/convex.config.ts";
+
+// Prefer the component's RESEND_API_KEY env var. Fall back to the deprecated
+// key forwarded by the client.
+function resolveApiKey(
+  forwarded: string | undefined,
+  { warn }: { warn: boolean } = { warn: true },
+): string {
+  if (env.RESEND_API_KEY) {
+    return env.RESEND_API_KEY;
+  }
+  if (forwarded) {
+    if (warn) {
+      console.warn(
+        `[resend] Using the API key passed by the Resend client, which is deprecated. Set RESEND_API_KEY as component env instead: ${MISSING_API_KEY_HINT}`,
+      );
+    }
+    return forwarded;
+  }
+  throw new Error(
+    `RESEND_API_KEY is not set. Pass it as component env: ${MISSING_API_KEY_HINT}`,
+  );
+}
+
 // Ensure there is a worker running to grab batches of emails.
 async function scheduleBatchRun(ctx: MutationCtx, options: RuntimeConfig) {
   // Update the last options if they've changed.
@@ -554,7 +583,9 @@ const vBatchReturns = v.union(
 // Okay, finally! Let's call the Resend API with the batch of emails.
 export const callResendAPIWithBatch = internalAction({
   args: {
-    apiKey: v.string(),
+    // Deprecated: fallback for when the component's RESEND_API_KEY env var is
+    // not set.
+    apiKey: v.optional(v.string()),
     emails: v.array(v.id("emails")),
   },
   returns: vBatchReturns,
@@ -569,12 +600,13 @@ export const callResendAPIWithBatch = internalAction({
     }
 
     const [emailIds, body] = batchPayload;
+    const apiKey = resolveApiKey(args.apiKey);
 
     // Make API call
     const response = await fetch("https://api.resend.com/emails/batch", {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${args.apiKey}`,
+        Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
         "Idempotency-Key": args.emails[0].toString(),
       },

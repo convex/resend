@@ -27,11 +27,13 @@ const { createTest, internal } = app.defineModules({
 describe("Resend test registration", () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.stubEnv("RESEND_API_KEY", "");
   });
 
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
   });
 
   test.each(["resend", "customResend"] as const)(
@@ -71,7 +73,12 @@ describe("Resend test registration", () => {
       });
       expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
         "https://api.resend.com/emails/batch",
-        expect.objectContaining({ method: "POST" }),
+        expect.objectContaining({
+          method: "POST",
+          headers: expect.objectContaining({
+            Authorization: "Bearer test-api-key",
+          }),
+        }),
       );
 
       const event: EmailEvent = {
@@ -96,4 +103,85 @@ describe("Resend test registration", () => {
       expect(events[0]).toMatchObject({ id: emailId, event });
     },
   );
+});
+
+describe("RESEND_API_KEY component env", () => {
+  let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubEnv("RESEND_API_KEY", "");
+    fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ data: [{ id: "test-resend-id" }] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  async function sendOne(resend: Resend) {
+    const t = createTest();
+    await t.run((ctx) =>
+      resend.sendEmail(ctx, {
+        from: "sender@example.com",
+        to: "delivered@resend.dev",
+        subject: "Test email",
+        text: "Hello",
+      }),
+    );
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  }
+
+  function sentAuthorization() {
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const init = fetchMock.mock.calls[0][1] as RequestInit;
+    return (init.headers as Record<string, string>).Authorization;
+  }
+
+  test("uses the component env when the client has no key", async () => {
+    vi.stubEnv("RESEND_API_KEY", "env-key");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await sendOne(new Resend(app.components.resend));
+    expect(sentAuthorization()).toBe("Bearer env-key");
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  test("prefers the component env over the deprecated apiKey option", async () => {
+    vi.stubEnv("RESEND_API_KEY", "env-key");
+    await sendOne(new Resend(app.components.resend, { apiKey: "option-key" }));
+    expect(sentAuthorization()).toBe("Bearer env-key");
+  });
+
+  test("falls back to the deprecated apiKey option with a warning", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await sendOne(new Resend(app.components.resend, { apiKey: "option-key" }));
+    expect(sentAuthorization()).toBe("Bearer option-key");
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("Set RESEND_API_KEY as component env"),
+    );
+  });
+
+  test("rejects sendEmail when no key is set anywhere", async () => {
+    const t = createTest();
+    const resend = new Resend(app.components.resend);
+    await expect(
+      t.run((ctx) =>
+        resend.sendEmail(ctx, {
+          from: "sender@example.com",
+          to: "delivered@resend.dev",
+          subject: "Test email",
+          text: "Hello",
+        }),
+      ),
+    ).rejects.toThrow(/RESEND_API_KEY is not set/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

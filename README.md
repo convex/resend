@@ -30,20 +30,38 @@ npm install @convex-dev/resend
 
 ## Get Started
 
-Create a [Resend](https://resend.com) account and grab an API key. Set it to
-`RESEND_API_KEY` in your deployment environment.
+Create a [Resend](https://resend.com) account and grab an API key. Set it as
+`RESEND_API_KEY` in your deployment environment:
 
-Next, add the component to your Convex app via `convex/convex.config.ts`:
+```sh
+npx convex env set RESEND_API_KEY re_...
+```
+
+Next, add the component to your Convex app via `convex/convex.config.ts`, and
+pass the API key to it as a component environment variable:
 
 ```ts
 import { defineApp } from "convex/server";
+import { v } from "convex/values";
 import resend from "@convex-dev/resend/convex.config.js";
 
-const app = defineApp();
-app.use(resend);
+const app = defineApp({
+  env: {
+    RESEND_API_KEY: v.string(),
+  },
+});
+app.use(resend, {
+  env: {
+    RESEND_API_KEY: app.env.RESEND_API_KEY,
+  },
+});
 
 export default app;
 ```
+
+See
+[passing environment variables to components](https://docs.convex.dev/production/environment-variables#component-env-vars)
+for how component env vars work.
 
 Then you can use it, as we see in `convex/sendEmails.ts`:
 
@@ -156,9 +174,12 @@ customize it's behavior.
 
 Check out the [docstrings](./src/client/index.ts), but notable options include:
 
-- `apiKey`: Provide the Resend API key instead of having it read from the
-  environment variable.
-- `webhookSecret`: Same thing, but for the webhook secret.
+- `apiKey` (deprecated): Provide the Resend API key from the client. Pass
+  `RESEND_API_KEY` to the component as an env var instead, as shown in
+  [Get Started](#get-started). See
+  [Migrating to the component env var](#migrating-to-the-component-env-var).
+- `webhookSecret`: Provide the webhook secret instead of having it read from the
+  `RESEND_WEBHOOK_SECRET` environment variable.
 - `testMode`: Only allow delivery to test addresses. To keep you safe as you
   develop your project, `testMode` is default **true**. You need to explicitly
   set this to `false` for the component to allow you to enqueue emails to
@@ -166,6 +187,20 @@ Check out the [docstrings](./src/client/index.ts), but notable options include:
 - `onEmailEvent`: Your email event callback, as outlined above! Check out the
   [docstrings](./src/client/index.ts) for details on the events that are
   emitted.
+
+### Migrating to the component env var
+
+Earlier versions read `RESEND_API_KEY` in your app's code (or took the `apiKey`
+option) and passed it to the component on every send. The component now reads
+its own `RESEND_API_KEY` env var. To migrate, bind it in
+`convex/convex.config.ts` as shown in [Get Started](#get-started). You can keep
+the same deployment env var.
+
+Existing setups keep working: if the component env var is not set, the component
+falls back to the key passed by the client and logs a deprecation warning. Once
+the component env var is set, it takes precedence and the `apiKey` option is
+ignored. Client-side forwarding of the key will be removed in a future major
+version.
 
 ### Optional email sending parameters
 
