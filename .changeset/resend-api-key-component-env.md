@@ -2,8 +2,9 @@
 "@convex-dev/resend": minor
 ---
 
-Add an optional `RESEND_API_KEY` component env var. Pass it with
-`app.use(resend, { env: { RESEND_API_KEY: app.env.RESEND_API_KEY } })`. When
-set, the component uses it in place of the key forwarded by the client. The
-`apiKey` option on `Resend` is deprecated and still works as a fallback, with a
-warning.
+Add optional `RESEND_API_KEY` and `RESEND_WEBHOOK_SECRET` component env vars.
+Pass them with
+`app.use(resend, { env: { RESEND_API_KEY: app.env.RESEND_API_KEY, RESEND_WEBHOOK_SECRET: app.env.RESEND_WEBHOOK_SECRET } })`.
+When set, the component uses them in place of the values forwarded by the
+client, and verifies webhook requests itself. The `apiKey` and `webhookSecret`
+options on `Resend` are deprecated and still work as a fallback, with a warning.

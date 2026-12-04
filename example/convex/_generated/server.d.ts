@@ -31,6 +31,7 @@ type Env = {
   readonly CONVEX_CLOUD_URL: string;
   readonly CONVEX_SITE_URL: string;
   readonly RESEND_API_KEY: string;
+  readonly RESEND_WEBHOOK_SECRET: string | undefined;
 };
 
 /**

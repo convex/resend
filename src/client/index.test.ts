@@ -3,6 +3,7 @@ import { defineSchema, defineTable } from "convex/server";
 import { defineTestApp } from "convex-test";
 import { Resend, vOnEmailEventArgs, type EmailEvent } from "./index.js";
 import resendTest from "../test.js";
+import { Webhook } from "svix";
 
 const app = defineTestApp({
   schema: defineSchema({
@@ -183,5 +184,152 @@ describe("RESEND_API_KEY component env", () => {
       ),
     ).rejects.toThrow(/RESEND_API_KEY is not set/);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("RESEND_WEBHOOK_SECRET component env", () => {
+  const envSecret = `whsec_${btoa("env-webhook-secret")}`;
+  const optionSecret = `whsec_${btoa("option-webhook-secret")}`;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubEnv("RESEND_API_KEY", "env-key");
+    vi.stubEnv("RESEND_WEBHOOK_SECRET", "");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>().mockResolvedValue(
+        new Response(JSON.stringify({ data: [{ id: "test-resend-id" }] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
+    );
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  function signedRequest(secret: string) {
+    const body = JSON.stringify({
+      type: "email.delivered",
+      created_at: new Date().toISOString(),
+      data: {
+        created_at: new Date().toISOString(),
+        email_id: "test-resend-id",
+        from: "sender@example.com",
+        to: ["delivered@resend.dev"],
+        subject: "Test email",
+      },
+    } satisfies EmailEvent);
+    const svixId = "msg_test";
+    const timestamp = new Date();
+    const signature = new Webhook(secret).sign(svixId, timestamp, body);
+    return new Request("https://example.com/resend-webhook", {
+      method: "POST",
+      body,
+      headers: {
+        "svix-id": svixId,
+        "svix-timestamp": Math.floor(timestamp.getTime() / 1000).toString(),
+        "svix-signature": signature,
+      },
+    });
+  }
+
+  async function sentEmail(resend: Resend) {
+    const t = createTest();
+    const emailId = await t.run((ctx) =>
+      resend.sendEmail(ctx, {
+        from: "sender@example.com",
+        to: "delivered@resend.dev",
+        subject: "Test email",
+        text: "Hello",
+      }),
+    );
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    return { t, emailId };
+  }
+
+  test("verifies with the component env when the client has no secret", async () => {
+    vi.stubEnv("RESEND_WEBHOOK_SECRET", envSecret);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const resend = new Resend(app.components.resend);
+    const { t, emailId } = await sentEmail(resend);
+    const status = await t.run((ctx) =>
+      resend
+        .handleResendEventWebhook(ctx, signedRequest(envSecret))
+        .then((r) => r.status),
+    );
+    expect(status).toBe(201);
+    expect(await t.run((ctx) => resend.status(ctx, emailId))).toMatchObject({
+      status: "delivered",
+    });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  test("prefers the component env over the deprecated webhookSecret option", async () => {
+    vi.stubEnv("RESEND_WEBHOOK_SECRET", envSecret);
+    const resend = new Resend(app.components.resend, {
+      webhookSecret: optionSecret,
+    });
+    const { t } = await sentEmail(resend);
+    await expect(
+      t.run((ctx) =>
+        resend.handleResendEventWebhook(ctx, signedRequest(optionSecret)),
+      ),
+    ).rejects.toThrow();
+    const status = await t.run((ctx) =>
+      resend
+        .handleResendEventWebhook(ctx, signedRequest(envSecret))
+        .then((r) => r.status),
+    );
+    expect(status).toBe(201);
+  });
+
+  test("falls back to the deprecated webhookSecret option with a warning", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const resend = new Resend(app.components.resend, {
+      webhookSecret: optionSecret,
+    });
+    const { t, emailId } = await sentEmail(resend);
+    const status = await t.run((ctx) =>
+      resend
+        .handleResendEventWebhook(ctx, signedRequest(optionSecret))
+        .then((r) => r.status),
+    );
+    expect(status).toBe(201);
+    expect(await t.run((ctx) => resend.status(ctx, emailId))).toMatchObject({
+      status: "delivered",
+    });
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("Set RESEND_WEBHOOK_SECRET as component env"),
+    );
+  });
+
+  test("rejects a webhook signed with the wrong secret", async () => {
+    vi.stubEnv("RESEND_WEBHOOK_SECRET", envSecret);
+    const resend = new Resend(app.components.resend);
+    const { t, emailId } = await sentEmail(resend);
+    await expect(
+      t.run((ctx) =>
+        resend.handleResendEventWebhook(ctx, signedRequest(optionSecret)),
+      ),
+    ).rejects.toThrow();
+    expect(await t.run((ctx) => resend.status(ctx, emailId))).toMatchObject({
+      status: "sent",
+    });
+  });
+
+  test("rejects webhooks when no secret is set anywhere", async () => {
+    const resend = new Resend(app.components.resend);
+    const { t } = await sentEmail(resend);
+    await expect(
+      t.run((ctx) =>
+        resend.handleResendEventWebhook(ctx, signedRequest(envSecret)),
+      ),
+    ).rejects.toThrow(/RESEND_WEBHOOK_SECRET is not set/);
   });
 });

@@ -131,8 +131,30 @@ project running at `https://happy-leopard-123.convex.site/resend-webhook`.
 So navigate to the Resend dashboard and create a new webhook at that URL. Make
 sure to enable all the `email.*` events; the other event types will be ignored.
 
-Finally, copy the webhook secret out of the Resend dashboard and set it to the
-`RESEND_WEBHOOK_SECRET` environment variable in your Convex deployment.
+Finally, copy the webhook secret out of the Resend dashboard and set it as the
+`RESEND_WEBHOOK_SECRET` environment variable in your Convex deployment:
+
+```sh
+npx convex env set RESEND_WEBHOOK_SECRET whsec_...
+```
+
+Then pass it to the component in `convex/convex.config.ts`, next to the API key.
+The component uses it to verify each webhook request:
+
+```ts
+const app = defineApp({
+  env: {
+    RESEND_API_KEY: v.string(),
+    RESEND_WEBHOOK_SECRET: v.string(),
+  },
+});
+app.use(resend, {
+  env: {
+    RESEND_API_KEY: app.env.RESEND_API_KEY,
+    RESEND_WEBHOOK_SECRET: app.env.RESEND_WEBHOOK_SECRET,
+  },
+});
+```
 
 You should now be seeing email status updates as Resend makes progress on your
 batches!
@@ -178,8 +200,10 @@ Check out the [docstrings](./src/client/index.ts), but notable options include:
   `RESEND_API_KEY` to the component as an env var instead, as shown in
   [Get Started](#get-started). See
   [Migrating to the component env var](#migrating-to-the-component-env-var).
-- `webhookSecret`: Provide the webhook secret instead of having it read from the
-  `RESEND_WEBHOOK_SECRET` environment variable.
+- `webhookSecret` (deprecated): Provide the webhook secret from the client. Pass
+  `RESEND_WEBHOOK_SECRET` to the component as an env var instead, as shown in
+  [the webhook setup](#setting-up-a-resend-webhook). See
+  [Migrating to the component env var](#migrating-to-the-component-env-var).
 - `testMode`: Only allow delivery to test addresses. To keep you safe as you
   develop your project, `testMode` is default **true**. You need to explicitly
   set this to `false` for the component to allow you to enqueue emails to
@@ -190,17 +214,19 @@ Check out the [docstrings](./src/client/index.ts), but notable options include:
 
 ### Migrating to the component env var
 
-Earlier versions read `RESEND_API_KEY` in your app's code (or took the `apiKey`
-option) and passed it to the component on every send. The component now reads
-its own `RESEND_API_KEY` env var. To migrate, bind it in
-`convex/convex.config.ts` as shown in [Get Started](#get-started). You can keep
-the same deployment env var.
+Earlier versions read `RESEND_API_KEY` and `RESEND_WEBHOOK_SECRET` in your app's
+code (or took the `apiKey` and `webhookSecret` options). The component now reads
+its own `RESEND_API_KEY` and `RESEND_WEBHOOK_SECRET` env vars, and verifies
+webhook requests itself. To migrate, bind them in `convex/convex.config.ts` as
+shown in [Get Started](#get-started) and
+[the webhook setup](#setting-up-a-resend-webhook). You can keep the same
+deployment env vars.
 
-Existing setups keep working: if the component env var is not set, the component
-falls back to the key passed by the client and logs a deprecation warning. Once
-the component env var is set, it takes precedence and the `apiKey` option is
-ignored. Client-side forwarding of the key will be removed in a future major
-version.
+Existing setups keep working: if a component env var is not set, the component
+falls back to the value passed by the client and logs a deprecation warning.
+Once the component env var is set, it takes precedence and the `apiKey` or
+`webhookSecret` option is ignored. Client-side forwarding of both will be
+removed in a future major version.
 
 ### Optional email sending parameters
 

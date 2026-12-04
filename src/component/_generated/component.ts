@@ -133,6 +133,19 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         null,
         Name
       >;
+      handleEmailEventWebhook: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          body: string;
+          svixId: string;
+          svixSignature: string;
+          svixTimestamp: string;
+          webhookSecret?: string;
+        },
+        null,
+        Name
+      >;
       sendEmail: FunctionReference<
         "mutation",
         "internal",
