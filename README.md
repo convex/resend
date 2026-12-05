@@ -229,9 +229,7 @@ app.use(resend, {
 ```
 
 The component only sees `RESEND_BASE_URL` if you pass it in `app.use`, so a
-deployment that doesn't set it keeps sending to `https://api.resend.com`. The
-`resend` SDK also reads `RESEND_BASE_URL`, so the same deployment env var
-redirects emails you send yourself with the SDK, e.g. with `sendEmailManually`.
+deployment that doesn't set it keeps sending to `https://api.resend.com`.
 
 ### Optional email sending parameters
 
