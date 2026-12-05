@@ -33,6 +33,7 @@ let warn: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.stubEnv("RESEND_BASE_URL", "");
   vi.stubEnv("RESEND_API_KEY", "");
   fetchMock = vi.fn<typeof fetch>().mockImplementation(
     async () =>

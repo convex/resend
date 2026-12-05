@@ -139,13 +139,15 @@ npx convex env set RESEND_WEBHOOK_SECRET whsec_...
 ```
 
 Then pass it to the component in `convex/convex.config.ts`, next to the API key.
-The component uses it to verify each webhook request:
+The component uses it to verify each webhook request. Declaring it optional lets
+deployments that don't receive webhooks, such as dev deployments, deploy without
+it; a webhook request to a deployment without it fails with a clear error:
 
 ```ts
 const app = defineApp({
   env: {
     RESEND_API_KEY: v.string(),
-    RESEND_WEBHOOK_SECRET: v.string(),
+    RESEND_WEBHOOK_SECRET: v.optional(v.string()),
   },
 });
 app.use(resend, {
@@ -203,6 +205,36 @@ Check out the [docstrings](./src/client/index.ts), but notable options include:
 - `onEmailEvent`: Your email event callback, as outlined above! Check out the
   [docstrings](./src/client/index.ts) for details on the events that are
   emitted.
+
+### Using a Resend-compatible API, e.g. a local emulator
+
+By default, the component sends batches to `https://api.resend.com`. To send
+them to a Resend-compatible API instead, such as a local Resend emulator in
+end-to-end tests, set `RESEND_BASE_URL` on that deployment and pass it to the
+component:
+
+```ts
+const app = defineApp({
+  env: {
+    RESEND_API_KEY: v.string(),
+    RESEND_BASE_URL: v.optional(v.string()),
+  },
+});
+app.use(resend, {
+  env: {
+    RESEND_API_KEY: app.env.RESEND_API_KEY,
+    RESEND_BASE_URL: app.env.RESEND_BASE_URL,
+  },
+});
+```
+
+The component only sees `RESEND_BASE_URL` if you pass it in `app.use`, so a
+deployment that doesn't set it keeps sending to `https://api.resend.com`. The
+`resend` SDK also reads `RESEND_BASE_URL`, so the same deployment env var
+redirects emails you send yourself with the SDK, e.g. with `sendEmailManually`.
+The component accepts a trailing slash, but the SDK doesn't strip it: if you
+also send with the SDK, set the value without one, or pass `baseUrl` to the SDK
+client yourself.
 
 ### Optional email sending parameters
 

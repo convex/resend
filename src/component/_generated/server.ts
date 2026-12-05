@@ -40,6 +40,7 @@ type Env = {
   readonly CONVEX_CLOUD_URL: string;
   readonly CONVEX_SITE_URL: string;
   readonly RESEND_API_KEY: string | undefined;
+  readonly RESEND_BASE_URL: string | undefined;
   readonly RESEND_WEBHOOK_SECRET: string | undefined;
 };
 
