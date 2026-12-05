@@ -5,7 +5,7 @@
 Add optional `RESEND_API_KEY` and `RESEND_WEBHOOK_SECRET` component env vars.
 When set, the component uses them in place of the values forwarded by the
 client, and verifies webhook requests itself. The `apiKey` and `webhookSecret`
-options on `Resend` are deprecated.
+options on `Resend` are deprecated (#165).
 
 To migrate, bind the env vars in `convex/convex.config.ts`. You can keep the
 same deployment env vars:
