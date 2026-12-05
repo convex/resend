@@ -232,6 +232,8 @@ The component only sees `RESEND_BASE_URL` if you pass it in `app.use`, so a
 deployment that doesn't set it keeps sending to `https://api.resend.com`. The
 `resend` SDK also reads `RESEND_BASE_URL`, so the same deployment env var
 redirects emails you send yourself with the SDK, e.g. with `sendEmailManually`.
+Set it without a trailing slash, e.g. `http://localhost:4100`: the SDK appends
+paths to it as is.
 
 ### Optional email sending parameters
 
