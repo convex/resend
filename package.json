@@ -62,7 +62,7 @@
     "convex-helpers": "^0.1.106"
   },
   "devDependencies": {
-    "@changesets/changelog-github": "2.0.0",
+    "@changesets/changelog-github": "2.0.1",
     "@changesets/cli": "3.1.0",
     "@convex-dev/eslint-plugin": "6.0.0",
     "@edge-runtime/vm": "5.0.0",
@@ -78,7 +78,7 @@
     "eslint-plugin-react-refresh": "0.5.8",
     "globals": "17.15.0",
     "pkg-pr-new": "0.0.95",
-    "prettier": "3.10.1",
+    "prettier": "3.10.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tsc-alias": "1.9.12",
