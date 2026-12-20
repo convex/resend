@@ -71,7 +71,7 @@
     "@types/node": "24.19.5",
     "@types/react": "19.3.4",
     "chokidar-cli": "3.0.0",
-    "convex": "1.51.2",
+    "convex": "1.52.0",
     "convex-test": "0.0.76",
     "eslint": "10.17.0",
     "eslint-plugin-react-hooks": "7.1.1",
